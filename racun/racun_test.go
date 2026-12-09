@@ -13,7 +13,9 @@ import (
 )
 
 // testCertificate makes a self-signed RSA certificate shaped like a FINA
-// fiscalization certificate.
+// fiscalization certificate. It is valid from before the cassettes were
+// recorded until an hour from now, so that a client whose clock is a
+// cassette's time can sign with it.
 func testCertificate(t *testing.T) *Certificate {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -21,7 +23,7 @@ func testCertificate(t *testing.T) *Certificate {
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      finaSubject("FISKAL TEST", "HR"+invopopOIB),
-		NotBefore:    time.Now().Add(-time.Hour),
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:     time.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}

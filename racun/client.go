@@ -60,9 +60,19 @@ const soapActionInvoice = "http://e-porezna.porezna-uprava.hr/fiskalizacija/2012
 const maxAnswer = 1 << 20
 
 // timeout bounds a whole call to CIS, from connecting to reading the
-// answer. CIS aims to answer within two seconds. A variable only so tests
-// can shorten it.
-var timeout = 30 * time.Second
+// answer. CIS aims to answer within two seconds. A caller that needs less
+// gives the call a context with a deadline.
+const timeout = 30 * time.Second
+
+// Clock tells the current time.
+type Clock interface {
+	Now() time.Time
+}
+
+// systemClock is the host's clock.
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
 
 // Config prepares a Client for one environment.
 type Config struct {
@@ -70,6 +80,21 @@ type Config struct {
 	// Certificate is the issuer's FINA fiscalization certificate. It signs
 	// every request.
 	Certificate *Certificate
+	// HTTPClient sends the requests, such as a client with the caller's
+	// timeout or instrumented transport. Without one, or without its
+	// Transport, the Client uses a transport that trusts the FINA chain of
+	// its environment only; an http.Transport of the caller's is copied and
+	// made to trust that chain only. Another RoundTripper is used as it
+	// is, so it decides which TLS certificates it trusts: build it on an
+	// http.Transport with ca.Demo or ca.Production as its roots. The
+	// Client never follows a redirect, whatever the HTTP client's
+	// CheckRedirect says, and changes nothing in the caller's client.
+	HTTPClient *http.Client
+	// Clock is the time the Client reads: when it checks the certificate,
+	// in New and before it signs, the send time of NewRequest, and when it
+	// checks the certificate of CIS's answer. Without one it reads the
+	// host's clock.
+	Clock Clock
 }
 
 // Client sends invoices to one CIS environment.
@@ -79,14 +104,14 @@ type Client struct {
 	cert   *Certificate
 	roots  *x509.CertPool
 	conn   *http.Client
-	// now is the time answers' certificates are checked at.
-	now func() time.Time
+	clock  Clock
 }
 
 // New checks the configuration and prepares a client. The certificate must
-// have an RSA key that belongs to it and be valid now, so that a broken or
-// expired one stops a service at start. The client trusts the FINA chain of
-// its environment, from package ca, and nothing else.
+// have an RSA key that belongs to it and be valid at the clock's time, so
+// that a broken or expired one stops a service at start. The client trusts
+// the FINA chain of its environment, from package ca, and nothing else,
+// unless the configuration's HTTPClient has a RoundTripper of its own.
 func New(conf *Config) (*Client, error) {
 	if conf == nil {
 		return nil, errors.New("no configuration")
@@ -95,31 +120,55 @@ func New(conf *Config) (*Client, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown CIS environment %q", conf.Environment)
 	}
-	if err := conf.Certificate.check(time.Now()); err != nil {
+	clock := conf.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
+	if err := conf.Certificate.check(clock.Now()); err != nil {
 		return nil, fmt.Errorf("signing certificate: %w", err)
 	}
 	// The TLS configuration and the answer check share one pool.
 	roots := chains[conf.Environment]()
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// CIS uses one-way TLS (spec v2.7, §3.2): only the server shows a
-	// certificate. The company's certificate signs the request and the ZKI;
-	// it is not a TLS client certificate.
-	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	return &Client{
 		url:    endpoint,
 		signer: answerSigners[conf.Environment],
 		cert:   conf.Certificate,
 		roots:  roots,
-		conn: &http.Client{
-			Transport: transport,
-			// A redirect is never followed: on a 307 or 308 net/http would
-			// post the signed request again to wherever Location points.
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		},
-		now: time.Now,
+		conn:   httpClient(conf.HTTPClient, roots),
+		clock:  clock,
 	}, nil
+}
+
+// httpClient is a copy of the caller's HTTP client, or a new one, that
+// never follows a redirect, with a transport that trusts roots only unless
+// the caller gave a RoundTripper other than an http.Transport.
+func httpClient(caller *http.Client, roots *x509.CertPool) *http.Client {
+	conn := new(http.Client)
+	if caller != nil {
+		*conn = *caller
+	}
+	switch tr := conn.Transport.(type) {
+	case nil:
+		conn.Transport = finaTransport(http.DefaultTransport.(*http.Transport), roots)
+	case *http.Transport:
+		conn.Transport = finaTransport(tr, roots)
+	}
+	// A redirect is never followed: on a 307 or 308 net/http would post the
+	// signed request again to wherever Location points.
+	conn.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return conn
+}
+
+// finaTransport is a copy of base that trusts roots only.
+func finaTransport(base *http.Transport, roots *x509.CertPool) *http.Transport {
+	tr := base.Clone()
+	// CIS uses one-way TLS (spec v2.7, §3.2): only the server shows a
+	// certificate. The company's certificate signs the request and the ZKI;
+	// it is not a TLS client certificate.
+	tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	return tr
 }
 
 // URL returns the CIS endpoint the client talks to.
@@ -151,7 +200,7 @@ func (c *Client) Fiscalize(ctx context.Context, req *InvoiceRequest) (*InvoiceRe
 // must be sent exactly as returned, since the signature covers it. An error
 // here is a bug or a certificate problem, never something CIS said.
 func (c *Client) SignInvoice(req *InvoiceRequest) ([]byte, error) {
-	signed, err := Sign(c.cert, req)
+	signed, err := sign(c.cert, req, c.clock.Now())
 	if err != nil {
 		return nil, err
 	}

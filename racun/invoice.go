@@ -39,13 +39,23 @@ type InvoiceRequest struct {
 // NewRequest wraps an Invoice in a request to send now: the request's Id, a
 // new message ID, and the time on a Croatian clock as the send time. Build
 // a new request for every send, retries included: CIS needs a new message
-// ID each time, and the send time is when it is built.
+// ID each time, and the send time is when it is built. It reads the host's
+// clock; Client.NewRequest reads the client's.
 func NewRequest(inv *Invoice) *InvoiceRequest {
+	return newRequest(inv, time.Now())
+}
+
+// NewRequest is NewRequest with the send time from the client's clock.
+func (c *Client) NewRequest(inv *Invoice) *InvoiceRequest {
+	return newRequest(inv, c.clock.Now())
+}
+
+func newRequest(inv *Invoice, now time.Time) *InvoiceRequest {
 	return &InvoiceRequest{
 		ID: InvoiceRequestID,
 		Header: &Header{
 			MessageID: uuid.NewString(),
-			SentAt:    time.Now().In(zagreb).Format(DateTimeFormat),
+			SentAt:    now.In(zagreb).Format(DateTimeFormat),
 		},
 		Invoice: inv,
 	}

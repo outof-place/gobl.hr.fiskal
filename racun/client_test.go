@@ -39,10 +39,9 @@ func recordedClient(t *testing.T) *Client {
 	c, err := New(&Config{
 		Environment: EnvironmentSandbox,
 		Certificate: testCertificate(t),
+		Clock:       fixedClock(acceptedCassette(t).SentAt),
 	})
 	require.NoError(t, err)
-	sentAt := acceptedCassette(t).SentAt
-	c.now = func() time.Time { return sentAt }
 	return c
 }
 
@@ -125,7 +124,7 @@ func TestAnswerSignature(t *testing.T) {
 	})
 	t.Run("an expired certificate", func(t *testing.T) {
 		c := recordedClient(t)
-		c.now = func() time.Time { return time.Date(2028, 7, 7, 0, 0, 0, 0, time.UTC) }
+		c.clock = fixedClock(time.Date(2028, 7, 7, 0, 0, 0, 0, time.UTC))
 		signatureErr(t, c, accepted, "not trusted")
 	})
 	t.Run("the production chain", func(t *testing.T) {
@@ -230,7 +229,7 @@ func signingCIS(t *testing.T) (*Client, func(msg string) []byte) {
 	c := recordedClient(t)
 	c.roots = x509.NewCertPool()
 	c.roots.AddCert(cert)
-	c.now = time.Now
+	c.clock = systemClock{}
 
 	sign := func(msg string) []byte {
 		t.Helper()
@@ -428,9 +427,8 @@ func TestSendInvoice(t *testing.T) {
 	})
 
 	t.Run("written when the answer times out", func(t *testing.T) {
-		old := timeout
-		timeout = 100 * time.Millisecond
-		t.Cleanup(func() { timeout = old })
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		t.Cleanup(cancel)
 		done := make(chan struct{})
 		t.Cleanup(func() { close(done) })
 		c := serverClient(t, func(_ http.ResponseWriter, r *http.Request) {
@@ -440,7 +438,7 @@ func TestSendInvoice(t *testing.T) {
 			case <-r.Context().Done():
 			}
 		})
-		_, err := c.SendInvoice(context.Background(), envelop([]byte("<x/>")))
+		_, err := c.SendInvoice(ctx, envelop([]byte("<x/>")))
 		require.ErrorIs(t, err, ErrConnection)
 		var e *Error
 		require.True(t, errors.As(err, &e))

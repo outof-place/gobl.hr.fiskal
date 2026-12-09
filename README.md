@@ -59,8 +59,16 @@ import (
 
 Declare `hr-fiskal-b2c-v1` on an invoice and `Calculate` + `Validate` will
 run the addon's normalization and rules. To fiscalize it, build the
-invoice with `racun.NewInvoice`, wrap it with `racun.NewRequest`, send it
+invoice with `racun.NewInvoice`, wrap it with `Client.NewRequest`, send it
 with `Client.Fiscalize`, and add the stamps with `racun.AddStamps`.
+
+`racun.Config` can give the client an `HTTPClient`, such as one with the
+caller's timeout or instrumentation, and a `Clock`, the time it checks
+certificates at and sends requests at. Without them it uses an HTTP client
+that trusts only the FINA chain of its environment, and the host's clock.
+An `http.Transport` of the caller's is copied and made to trust that chain
+only; another `RoundTripper` decides itself which certificates it trusts.
+The client never follows a redirect.
 
 > **Note**: `hr-fiskal-b2c-v1` is not yet in GOBL core's approved
 > external-addon registry. It is added there once this module is released.
