@@ -24,44 +24,24 @@ var errorCodePattern = regexp.MustCompile(`^s[0-9]{3}$`)
 // NamespaceSOAP is the SOAP 1.1 envelope namespace.
 const NamespaceSOAP = "http://schemas.xmlsoap.org/soap/envelope/"
 
-// envelop places a signed request in a SOAP envelope. The request is
-// signed with exclusive canonicalization, so the envelope's namespace does
-// not change its signature.
-func envelop(signed []byte) []byte {
+// envelop places a message in a SOAP envelope. A signed request is signed
+// with exclusive canonicalization, so the envelope's namespace does not
+// change its signature.
+func envelop(msg []byte) []byte {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>`)
 	b.WriteString(`<soapenv:Envelope xmlns:soapenv="` + NamespaceSOAP + `"><soapenv:Body>`)
-	b.Write(signed)
+	b.Write(msg)
 	b.WriteString(`</soapenv:Body></soapenv:Envelope>`)
 	return []byte(b.String())
 }
 
-// readInvoiceAnswer reads an HTTP answer to an invoice request. CIS answers a
-// refusal with HTTP 500 and a signed RacunOdgovor, not a SOAP fault, so the
-// message in the body decides, not the status.
+// readInvoiceAnswer reads an HTTP answer to an invoice request.
 func (c *Client) readInvoiceAnswer(status int, data []byte) (*InvoiceResponse, error) {
-	if status >= 300 && status < 400 {
-		// The client follows no redirect, so the request stopped here.
-		// Where it pointed is left out of the message.
-		return nil, ErrConnection.WithRequestWritten(true).WithCode(strconv.Itoa(status)).
-			WithMessage("CIS answered with a redirect, which is never followed; check the CIS URL")
-	}
-	msg, err := answerMessage(data)
+	msg, err := readMessage(status, data, "RacunOdgovor")
 	if err != nil {
-		if status != 200 {
-			return nil, ErrConnection.WithRequestWritten(true).WithCode(strconv.Itoa(status)).WithMessage(snippet(data))
-		}
-		return nil, ErrProtocol.WithRequestWritten(true).WithMessage(err.Error())
+		return nil, err
 	}
-
-	switch {
-	case msg.NamespaceURI() == NamespaceSOAP && msg.Tag == "Fault":
-		return nil, faultError(msg)
-	case msg.NamespaceURI() != NamespaceF73 || msg.Tag != "RacunOdgovor":
-		return nil, ErrProtocol.WithRequestWritten(true).WithCode(strconv.Itoa(status)).
-			WithMessage(fmt.Sprintf("unexpected answer message %s", msg.Tag))
-	}
-
 	signed, err := c.verifyAnswer(msg)
 	if err != nil {
 		return nil, err
@@ -94,6 +74,35 @@ func (c *Client) readInvoiceAnswer(status int, data []byte) (*InvoiceResponse, e
 		return nil, ErrProtocol.WithRequestWritten(true).WithMessage(fmt.Sprintf("the answer's JIR %q is not a UUID", res.JIR))
 	}
 	return res, nil
+}
+
+// readMessage returns the message in an HTTP answer from CIS, which must be
+// the f73 element named tag, or the error the answer is. CIS answers a
+// refusal with HTTP 500 and a signed RacunOdgovor, not a SOAP fault, so the
+// message in the body decides, not the status.
+func readMessage(status int, data []byte, tag string) (*etree.Element, error) {
+	if status >= 300 && status < 400 {
+		// The client follows no redirect, so the request stopped here.
+		// Where it pointed is left out of the message.
+		return nil, ErrConnection.WithRequestWritten(true).WithCode(strconv.Itoa(status)).
+			WithMessage("CIS answered with a redirect, which is never followed; check the CIS URL")
+	}
+	msg, err := answerMessage(data)
+	if err != nil {
+		if status != 200 {
+			return nil, ErrConnection.WithRequestWritten(true).WithCode(strconv.Itoa(status)).WithMessage(snippet(data))
+		}
+		return nil, ErrProtocol.WithRequestWritten(true).WithMessage(err.Error())
+	}
+
+	switch {
+	case msg.NamespaceURI() == NamespaceSOAP && msg.Tag == "Fault":
+		return nil, faultError(msg)
+	case msg.NamespaceURI() != NamespaceF73 || msg.Tag != tag:
+		return nil, ErrProtocol.WithRequestWritten(true).WithCode(strconv.Itoa(status)).
+			WithMessage(fmt.Sprintf("unexpected answer message %s", msg.Tag))
+	}
+	return msg, nil
 }
 
 // answerMessage returns the single element in the body of a SOAP answer.

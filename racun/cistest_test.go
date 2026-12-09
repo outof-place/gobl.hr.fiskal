@@ -1,11 +1,17 @@
 package racun
 
 import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/invopop/gobl/cal"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -67,4 +73,41 @@ func cisTestInvoice(cert *Certificate, number, operator string, sentAt time.Time
 			ZKI:           zki,
 		},
 	}, nil
+}
+
+// echoText is the text sent to CIS test's echo.
+const echoText = "gobl.hr.fiskal echo"
+
+// TestCISTestEcho sends an echo through the whole client. It replays CIS
+// test's answer, or with -record calls CIS test, which checks no
+// certificate for an echo, and saves the answer as the echo cassette.
+func TestCISTestEcho(t *testing.T) {
+	if *record {
+		c, err := New(&Config{Environment: EnvironmentSandbox, Certificate: testCertificate(t)})
+		require.NoError(t, err)
+		rec := &recorder{next: c.conn.Transport}
+		c.conn.Transport = rec
+		answer, err := c.Echo(context.Background(), echoText)
+		require.NoError(t, err)
+		writeCassette(t, "echo", &cassette{SentAt: time.Now().UTC().Truncate(time.Second), Status: rec.status}, rec.body)
+		t.Logf("recorded echo: HTTP %d, %q", rec.status, answer)
+		return
+	}
+	c, data := readCassette(t, "echo")
+	url := endpoints[EnvironmentSandbox]
+	replay := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != url || r.Header.Get("SOAPAction") != soapActionEcho {
+			return nil, fmt.Errorf("no cassette for %s (SOAPAction %q)", r.URL, r.Header.Get("SOAPAction"))
+		}
+		return &http.Response{StatusCode: c.Status, Body: io.NopCloser(bytes.NewReader(data)), Request: r}, nil
+	})
+	client, err := New(&Config{
+		Environment: EnvironmentSandbox,
+		Certificate: testCertificate(t),
+		HTTPClient:  &http.Client{Transport: replay},
+	})
+	require.NoError(t, err)
+	answer, err := client.Echo(context.Background(), echoText)
+	require.NoError(t, err)
+	assert.Contains(t, answer, echoText)
 }

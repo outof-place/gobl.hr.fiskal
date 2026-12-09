@@ -44,7 +44,7 @@ const cisTestDir = "testdata/cistest"
 type cassette struct {
 	// MessageID is the request's message ID. The answer repeats it, and
 	// Fiscalize refuses an answer to another message.
-	MessageID string `json:"message_id"`
+	MessageID string `json:"message_id,omitempty"`
 	// SentAt is when the request was sent. A replay rebuilds the request
 	// for this time and checks CIS's certificate at it.
 	SentAt time.Time `json:"sent_at"`

@@ -70,6 +70,12 @@ An `http.Transport` of the caller's is copied and made to trust that chain
 only; another `RoundTripper` decides itself which certificates it trusts.
 The client never follows a redirect.
 
+`Client.Echo` sends a text to CIS's echo operation, which repeats it (spec
+v2.7, §2.4): a health check that CIS can be reached over TLS, with no
+effect on taxes. CIS checks no certificate or signature for an echo and
+does not sign its answer, so a successful echo does not mean that CIS
+would accept an invoice.
+
 > **Note**: `hr-fiskal-b2c-v1` is not yet in GOBL core's approved
 > external-addon registry. It is added there once this module is released.
 
@@ -432,11 +438,13 @@ Every call to CIS is replayed from a cassette in `racun/testdata/cistest/`:
 CIS test's real, signed answer (`<name>-answer.xml`) and what the replay
 needs (`<name>.json`: the message ID, when it was sent, the HTTP status and
 the JIR or error code). A normal run fiscalizes each scenario (an accepted
-invoice, a refused one and each example) through the whole client, offline:
+invoice, a refused one and each example), and sends an echo, through the
+whole client, offline:
 it rebuilds the request for the recorded time and message ID, and checks
 CIS's signature on the recorded answer. Only CIS can sign an answer, so the
 cassettes come from CIS test. To record them again, run with `-record` and
-a FINA demo certificate (keep it in `.certs/`, which git ignores):
+a FINA demo certificate (keep it in `.certs/`, which git ignores); the echo
+needs none (`-run TestCISTestEcho -record`):
 
 ```sh
 export CIS_TEST_CERT=$PWD/.certs/demo.p12
