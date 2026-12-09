@@ -198,7 +198,7 @@ func (c *Client) verifyAnswer(msg *etree.Element) (*etree.Element, error) {
 		return nil, ErrSignature.WithRequestWritten(true).
 			WithMessage(fmt.Sprintf("the answer is signed by %q, not %s", cert.Subject.CommonName, c.signer))
 	}
-	now := c.now()
+	now := c.clock.Now()
 	opts := x509.VerifyOptions{Roots: c.roots, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}
 	if _, err := cert.Verify(opts); err != nil {
 		return nil, ErrSignature.WithRequestWritten(true).

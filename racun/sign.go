@@ -15,13 +15,19 @@ import (
 // SHA-256 digest, and a reference to the root's Id. The certificate goes in
 // KeyInfo. It returns the signed request, ready for a SOAP body.
 //
-// The certificate must have an RSA key that belongs to it, be valid now,
-// and be issued to the invoice's issuer, by OIB. The request must have its
+// The certificate must have an RSA key that belongs to it, be valid now, on
+// the host's clock (Client.SignInvoice reads its own), and be issued to the
+// invoice's issuer, by OIB. The request must have its
 // Id, an invoice, and a header with a message
 // ID and the time it is sent: the schema requires them, and
 // Client.Fiscalize ties the answer to the request by the message ID.
 func Sign(cert *Certificate, req *InvoiceRequest) ([]byte, error) {
-	if err := cert.check(time.Now()); err != nil {
+	return sign(cert, req, time.Now())
+}
+
+// sign is Sign with the certificate checked at now.
+func sign(cert *Certificate, req *InvoiceRequest, now time.Time) ([]byte, error) {
+	if err := cert.check(now); err != nil {
 		return nil, err
 	}
 	if req == nil {

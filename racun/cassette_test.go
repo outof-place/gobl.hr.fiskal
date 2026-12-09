@@ -97,10 +97,9 @@ func fiscalizeCassette(t *testing.T, name string, wantAccepted bool, build build
 		return
 	}
 	c, answer := readCassette(t, name)
-	client := recordedClient(t)
-	client.now = func() time.Time { return c.SentAt }
-	client.conn.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.Method != http.MethodPost || r.URL.String() != client.URL() || r.Header.Get("SOAPAction") != soapActionInvoice {
+	url := endpoints[EnvironmentSandbox]
+	replay := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.String() != url || r.Header.Get("SOAPAction") != soapActionInvoice {
 			return nil, fmt.Errorf("no cassette for %s %s (SOAPAction %q)", r.Method, r.URL, r.Header.Get("SOAPAction"))
 		}
 		return &http.Response{
@@ -110,6 +109,13 @@ func fiscalizeCassette(t *testing.T, name string, wantAccepted bool, build build
 			Request:    r,
 		}, nil
 	})
+	client, err := New(&Config{
+		Environment: EnvironmentSandbox,
+		Certificate: testCertificate(t),
+		HTTPClient:  &http.Client{Transport: replay},
+		Clock:       fixedClock(c.SentAt),
+	})
+	require.NoError(t, err)
 
 	res, err := client.Fiscalize(context.Background(), build(t, client.cert, c.SentAt, c.MessageID))
 	if c.JIR != "" {
