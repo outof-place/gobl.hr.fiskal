@@ -12,7 +12,8 @@
 // NewInvoice and FromInvoice build the Invoice from a GOBL bill.Invoice and
 // compute its ZKI. A Client wraps it in a request to send now
 // (Client.NewRequest), signs it and sends it to CIS, and checks CIS's
-// signed answer. Config gives the Client its HTTP client and clock.
+// signed answer. Client.Echo checks that CIS can be reached. Config gives
+// the Client its HTTP client and clock.
 //
 // The messages follow FiskalizacijaSchema.xsd v1.10 (kept in
 // testdata/schema) and the technical specification "Fiskalizacija računa u
