@@ -583,8 +583,9 @@ func TestPaymentMethod(t *testing.T) {
 	}
 }
 
-// TestExamplesAgainstSchema checks the requests of the examples against
-// FiskalizacijaSchema.xsd. It needs Docker and runs with -xsd only.
+// TestExamplesAgainstSchema checks the requests of the examples, and of
+// their stornos, against FiskalizacijaSchema.xsd. It needs Docker and runs
+// with -xsd only.
 func TestExamplesAgainstSchema(t *testing.T) {
 	if !*validateXSD {
 		t.Skip("run with -xsd to validate against the schema (needs Docker)")
@@ -595,6 +596,10 @@ func TestExamplesAgainstSchema(t *testing.T) {
 		r, err := NewInvoice(loadExample(t, name), key)
 		require.NoError(t, err)
 		docs[name], err = xml.Marshal(requestFor(r))
+		require.NoError(t, err)
+		s, err := FromInvoice(storno(t, name), key)
+		require.NoError(t, err)
+		docs["credit-note-"+name], err = xml.Marshal(requestFor(s))
 		require.NoError(t, err)
 	}
 	checkSchema(t, docs)

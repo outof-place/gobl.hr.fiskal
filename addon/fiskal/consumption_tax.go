@@ -43,7 +43,8 @@ func ppPercentAllowed(val any) bool {
 // ppBasePositive is true for a base above zero. A negative base would
 // lower the total of a standard invoice, and the CIS schema takes a negative
 // Pnp without an error, so the Tax Administration would record it. A zero
-// base adds an empty Pnp entry.
+// base adds an empty Pnp entry. A storno, a credit note, gives its base as
+// positive too, and racun sends it negative.
 func ppBasePositive(val any) bool {
 	b, ok := val.(*num.Amount)
 	return ok && b != nil && b.IsPositive()

@@ -242,9 +242,10 @@ func billInvoiceRules() *rules.Set {
 		// leaves a gap in the sequence, which Art. 9(2) of the
 		// Fiscalization Act forbids.
 		//
-		// Rules 18 and 19 are cases racun does not support yet: corrections.
-		// Drop a rule when racun supports its case. Rule 21, a
-		// charge without taxes, went when racun began to report fees.
+		// Rules 18 and 19 leave a correction one shape: a storno, a credit
+		// note with the amounts it cancels as positive, which racun sends
+		// negative (see corrections.go). Rule 21, a charge without taxes,
+		// went when racun began to report fees.
 		//
 		// Rules 20, 22 and 23 stay: the invoice request has no element for a
 		// rounding amount, a discount without taxes or a line without taxes.
@@ -254,14 +255,30 @@ func billInvoiceRules() *rules.Set {
 		// exempt or outside its scope, for racun to put its amount in the
 		// right breakdown.
 		rules.Field("type",
-			rules.Assert("18", "invoice type must be standard: corrections are not supported yet", is.In(bill.InvoiceTypeStandard)),
+			rules.Assert("18", "invoice type must be standard, or credit-note for a storno, the only correction CIS receives as an invoice",
+				is.In(bill.InvoiceTypeStandard, bill.InvoiceTypeCreditNote),
+			),
 		),
 		rules.Field("totals",
-			rules.Assert("19", "invoice total must not be negative: corrections are not supported yet",
+			rules.Assert("19", "invoice total must not be negative: a storno is a credit note, which gives the amounts it cancels as positive",
 				is.Func("payable not negative", totalsPayableNotNegative),
 			),
 			rules.Assert("20", "invoice rounding is not supported: the invoice request has no element for it",
 				is.Func("no rounding", totalsHaveNoRounding),
+			),
+		),
+		// A storno names the invoice it cancels, which the CIS message has
+		// no element for: only the printed storno ties the two.
+		rules.When(is.Func("credit note", invoiceIsCreditNote),
+			rules.Field("preceding",
+				rules.Assert("43", "invoice credit note requires the one invoice it cancels in preceding: a storno cancels the items of one invoice",
+					is.Present, is.Length(1, 1),
+				),
+				rules.Each(
+					rules.Field("issue_date",
+						rules.Assert("44", "invoice credit note preceding requires the issue date of the invoice it cancels", is.Present),
+					),
+				),
 			),
 		),
 		// The consumption tax (PP) is a charge on the whole invoice, labelled
@@ -295,7 +312,7 @@ func billInvoiceRules() *rules.Set {
 						),
 					),
 					rules.Field("base",
-						rules.Assert("39", "invoice charge with the consumption tax (PP) requires a base greater than zero: the amount without VAT of the drinks it taxes (Pnp Osnovica); corrections are not supported yet",
+						rules.Assert("39", "invoice charge with the consumption tax (PP) requires a base greater than zero: the amount without VAT of the drinks it taxes (Pnp Osnovica), also on a storno, which gives it as positive",
 							is.Present, is.Func("positive PP base", ppBasePositive),
 						),
 					),

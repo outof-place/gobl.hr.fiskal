@@ -244,7 +244,8 @@ func TestInvoiceRules(t *testing.T) {
 		{"no payment", func(inv *bill.Invoice) { inv.Payment = nil }, "34"},
 		{"a payment with no advance or instructions", func(inv *bill.Invoice) { inv.Payment = &bill.PaymentDetails{} }, "34"},
 		{"an advance without a payment means", func(inv *bill.Invoice) { inv.Payment.Advances[0].Key = "" }, "35"},
-		{"a credit note", func(inv *bill.Invoice) { inv.Type = bill.InvoiceTypeCreditNote }, "18"},
+		{"a corrective invoice", func(inv *bill.Invoice) { inv.Type = bill.InvoiceTypeCorrective }, "18"},
+		{"a debit note", func(inv *bill.Invoice) { inv.Type = bill.InvoiceTypeDebitNote }, "18"},
 		{"a negative total", func(inv *bill.Invoice) { inv.Lines[0].Item.Price = num.NewAmount(-250, 2) }, "19"},
 		{"a fee without a reason", func(inv *bill.Invoice) {
 			inv.Charges = []*bill.Charge{{Amount: num.MakeAmount(10, 2)}}

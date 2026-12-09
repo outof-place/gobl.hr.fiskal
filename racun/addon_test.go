@@ -20,7 +20,7 @@ import (
 // TestAddonExamplesConvert converts every example of the addon in the
 // module's examples, as calculated and validated envelopes.
 func TestAddonExamplesConvert(t *testing.T) {
-	names, err := filepath.Glob("../examples/out/invoice-hr-hr-fiskal-*.json")
+	names, err := filepath.Glob("../examples/out/*-hr-hr-fiskal-*.json")
 	require.NoError(t, err)
 	require.NotEmpty(t, names)
 	for _, name := range names {

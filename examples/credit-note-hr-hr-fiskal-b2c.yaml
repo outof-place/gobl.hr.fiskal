@@ -1,0 +1,60 @@
+$schema: "https://gobl.org/draft-0/bill/invoice"
+$regime: "HR"
+$addons: ["hr-fiskal-b2c-v1"]
+uuid: "019a5f12-3b7c-7e5d-8a1f-4c6e8a0b2d14"
+type: credit-note
+code: "1002"
+issue_date: "2026-11-07"
+issue_time: "09:12:45"
+currency: "EUR"
+tax:
+  prices_include: VAT
+
+# The storno of invoice-hr-hr-fiskal-b2c.yaml: CIS receives its amounts
+# negative.
+preceding:
+  - type: standard
+    series: "SHOP1"
+    code: "1001"
+    issue_date: "2026-11-06"
+    reason: "Storno"
+
+supplier:
+  name: "Invopop d.o.o."
+  tax_id:
+    country: "HR"
+    code: "80432461483"
+  ext:
+    hr-fiskal-vat-status: "registered"
+    hr-fiskal-premises: "SHOP1"
+    hr-fiskal-device: "1"
+  people:
+    - key: operator
+      name:
+        given: "Ana"
+        surname: "Kovač"
+      identities:
+        - type: OIB
+          code: "80432461483"
+
+lines:
+  - quantity: 2
+    item:
+      name: "Kava"
+      price: "2.50"
+    taxes:
+      - cat: VAT
+        rate: general
+  - quantity: 1
+    item:
+      name: "Sendvič"
+      price: "5.65"
+    taxes:
+      - cat: VAT
+        rate: reduced
+
+payment:
+  advances:
+    - key: cash
+      description: "Gotovina"
+      percent: "100%"

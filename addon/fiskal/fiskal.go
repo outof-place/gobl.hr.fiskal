@@ -133,12 +133,23 @@ func newAddon() *tax.AddonDef {
 				Once fiscalized, the invoice is stamped with the ZKI, the JIR and the
 				URL of the QR code to print.
 
+				CIS corrects an invoice with a storno: a new invoice that cancels
+				the items of the invoice, with their amounts negative. A storno is
+				a credit note with the invoice it cancels, its code and issue
+				date, as its only preceding document. Like any credit note, it
+				gives the amounts it cancels as positive, and CIS receives them
+				negative. It has its own number, issue time and operator:
+				correcting an invoice with GOBL leaves out the issue time and the
+				operator of the invoice it cancels. Another change, such as a new
+				payment method, is a storno and then a new invoice. Other
+				corrective documents are refused.
+
 				Some invoices can't be fiscalized, and are refused before they are
 				numbered, so that no number is lost (the sequence must have no
-				gaps, Art. 9(2) of the Fiscalization Act). Credit notes and other
-				corrections, negative totals, taxes other than VAT and PP (such
-				as a fee with the key tax), and reverse charge are not supported
-				yet. A rounding amount, a discount without VAT and a
+				gaps, Art. 9(2) of the Fiscalization Act). A negative total is
+				refused, as a storno is a credit note. Taxes other than VAT and
+				PP (such as a fee with the key tax), and reverse charge are not
+				supported yet. A rounding amount, a discount without VAT and a
 				line without VAT are never accepted: the invoice request has no
 				element for them, and CIS checks that the total is the sum of
 				the tax breakdowns and fees. A line with no VAT to charge uses
@@ -165,8 +176,9 @@ func newAddon() *tax.AddonDef {
 				At:  cal.NewDateTime(2026, 12, 11, 0, 0, 0),
 			},
 		},
-		Extensions: extensions,
-		Stamps:     stamps,
-		Scenarios:  []*tax.ScenarioSet{invoiceScenarios},
+		Extensions:  extensions,
+		Stamps:      stamps,
+		Scenarios:   []*tax.ScenarioSet{invoiceScenarios},
+		Corrections: invoiceCorrectionDefinitions,
 	}
 }

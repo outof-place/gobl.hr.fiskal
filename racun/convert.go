@@ -8,7 +8,8 @@
 // issuer is registered for VAT (all from the supplier), the VAT breakdown,
 // the total, the payment method, the operator's OIB and the buyer's OIB
 // from the invoice. An invoice in another currency is converted to euros
-// first, with its exchange rate.
+// first, with its exchange rate. A storno, a credit note, gets its amounts
+// negative.
 
 package racun
 
@@ -88,13 +89,14 @@ func FromInvoice(inv *bill.Invoice, key crypto.Signer) (*Invoice, error) {
 		r.SequenceScope = SequenceDevice
 	}
 	r.InVATSystem = fiskal.RegisteredForVAT(inv.Supplier)
-	addTaxes(r, inv)
-	addConsumptionTax(r, inv)
-	addFees(r, inv)
+	w := amountsOf(inv)
+	addTaxes(r, inv, w)
+	addConsumptionTax(r, inv, w)
+	addFees(r, inv, w)
 	if !r.InVATSystem {
 		dropVATBreakdown(r)
 	}
-	r.Total = amount(inv.Totals.Payable)
+	r.Total = w.of(inv.Totals.Payable)
 	r.PaymentMethod = paymentMethod(inv.Payment)
 	r.OperatorOIB = operatorOIB(inv)
 	// CIS refuses a buyer's OIB on an invoice paid by bank transfer (error
@@ -238,13 +240,13 @@ func number(inv *bill.Invoice) *Number {
 // percent and a base, and allow one for each rate. PP is not part of the
 // VAT base, so the charges are in no VAT breakdown. An issuer outside the
 // VAT system pays PP too, so dropVATBreakdown keeps them.
-func addConsumptionTax(r *Invoice, inv *bill.Invoice) {
+func addConsumptionTax(r *Invoice, inv *bill.Invoice, w amounts) {
 	for _, c := range inv.Charges {
 		if fiskal.IsConsumptionTax(c) {
 			r.ConsumptionTax = append(r.ConsumptionTax, &Tax{
 				Rate:   percent(*c.Percent),
-				Base:   amount(*c.Base),
-				Amount: amount(c.Amount),
+				Base:   w.of(*c.Base),
+				Amount: w.of(c.Amount),
 			})
 		}
 	}
@@ -254,10 +256,10 @@ func addConsumptionTax(r *Invoice, inv *bill.Invoice) {
 // without taxes, each by its reason and amount. The addon rules give each
 // one a reason. An issuer not registered for VAT charges them too, so
 // dropVATBreakdown keeps them.
-func addFees(r *Invoice, inv *bill.Invoice) {
+func addFees(r *Invoice, inv *bill.Invoice, w amounts) {
 	for _, c := range inv.Charges {
 		if fiskal.IsFee(c) {
-			r.Fees = append(r.Fees, &Fee{Name: c.Reason, Amount: amount(c.Amount)})
+			r.Fees = append(r.Fees, &Fee{Name: c.Reason, Amount: w.of(c.Amount)})
 		}
 	}
 }
@@ -265,7 +267,7 @@ func addFees(r *Invoice, inv *bill.Invoice) {
 // addTaxes adds the VAT breakdown: one entry per rate with a percentage, and
 // the exempt and outside-scope bases as totals. The addon rules allow no
 // reverse charge, so every other rate has a percentage.
-func addTaxes(r *Invoice, inv *bill.Invoice) {
+func addTaxes(r *Invoice, inv *bill.Invoice, w amounts) {
 	vat := inv.Totals.Taxes.Category(tax.CategoryVAT)
 	if vat == nil {
 		return
@@ -285,16 +287,16 @@ func addTaxes(r *Invoice, inv *bill.Invoice) {
 		default:
 			r.VAT = append(r.VAT, &Tax{
 				Rate:   percent(*rate.Percent),
-				Base:   amount(rate.Base),
-				Amount: amount(rate.Amount),
+				Base:   w.of(rate.Base),
+				Amount: w.of(rate.Amount),
 			})
 		}
 	}
 	if hasExempt {
-		r.VATExemptAmount = amount(exempt)
+		r.VATExemptAmount = w.of(exempt)
 	}
 	if hasOutside {
-		r.NotSubjectAmount = amount(outside)
+		r.NotSubjectAmount = w.of(outside)
 	}
 }
 
@@ -316,8 +318,23 @@ func dropVATBreakdown(r *Invoice) {
 	r.NotSubjectAmount = ""
 }
 
-// amount writes an amount with two decimals, as IznosType asks.
-func amount(a num.Amount) string {
+// amounts writes the amounts of an invoice as CIS receives them. A storno
+// is a credit note, which gives the amounts it cancels as positive, as GOBL
+// does, and CIS receives them negative (spec v2.7, §2.1.6). Every amount
+// goes through it, so that none of a storno keeps its sign; rates do not.
+type amounts struct {
+	negative bool
+}
+
+func amountsOf(inv *bill.Invoice) amounts {
+	return amounts{negative: inv.Type == bill.InvoiceTypeCreditNote}
+}
+
+// of writes an amount with two decimals, as IznosType asks.
+func (w amounts) of(a num.Amount) string {
+	if w.negative {
+		a = a.Invert()
+	}
 	return a.Rescale(2).String()
 }
 

@@ -1,0 +1,36 @@
+<RacunZahtjev xmlns="http://www.apis-it.hr/fin/2012/types/f73" Id="RacunZahtjev">
+	<Zaglavlje>
+		<IdPoruke>00000000-0000-4000-8000-000000000000</IdPoruke>
+		<DatumVrijeme>07.11.2026T14:00:00</DatumVrijeme>
+	</Zaglavlje>
+	<Racun>
+		<Oib>80432461483</Oib>
+		<USustPdv>true</USustPdv>
+		<DatVrijeme>07.11.2026T14:00:00</DatVrijeme>
+		<OznSlijed>P</OznSlijed>
+		<BrRac>
+			<BrOznRac>2001</BrOznRac>
+			<OznPosPr>SHOP1</OznPosPr>
+			<OznNapUr>1</OznNapUr>
+		</BrRac>
+		<Pdv>
+			<Porez>
+				<Stopa>25.00</Stopa>
+				<Osnovica>-6.40</Osnovica>
+				<Iznos>-1.60</Iznos>
+			</Porez>
+		</Pdv>
+		<Pnp>
+			<Porez>
+				<Stopa>3.00</Stopa>
+				<Osnovica>-6.40</Osnovica>
+				<Iznos>-0.19</Iznos>
+			</Porez>
+		</Pnp>
+		<IznosUkupno>-8.19</IznosUkupno>
+		<NacinPlac>G</NacinPlac>
+		<OibOper>80432461483</OibOper>
+		<ZastKod>03fd27121ad5b3b112fd09bec698acad</ZastKod>
+		<NakDost>false</NakDost>
+	</Racun>
+</RacunZahtjev>
