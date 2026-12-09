@@ -70,6 +70,13 @@ An `http.Transport` of the caller's is copied and made to trust that chain
 only; another `RoundTripper` decides itself which certificates it trusts.
 The client never follows a redirect.
 
+The issuer's key can be any `crypto.Signer` of an RSA key, such as a key in
+a KMS or an HSM that signs SHA-256 digests: `Certificate.Key` signs the
+requests, and `NewInvoice` takes it for the ZKI. The ZKI is the MD5 of an
+RSA PKCS#1 v1.5 SHA-256 signature, the same every time (spec v2.7, §12),
+so `racun.ZKI` checks the signature with the key's public half and refuses
+a signer that signs otherwise, such as with PSS.
+
 `Client.Echo` sends a text to CIS's echo operation, which repeats it (spec
 v2.7, §2.4): a health check that CIS can be reached over TLS, with no
 effect on taxes. CIS checks no certificate or signature for an echo and
