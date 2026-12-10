@@ -5,9 +5,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/invopop/gobl/bill"
 	"github.com/invopop/gobl/cal"
+	"github.com/invopop/gobl/cbc"
 	"github.com/invopop/gobl/rules"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,16 +24,25 @@ const (
 	stornoIssuedAt = "07.11.2026T14:00:00"
 )
 
-// storno cancels an example with GOBL's Correct: a credit note of the whole
-// invoice, numbered, issued and given its operator at the till, and valid.
+// storno is the storno of an example numbered stornoNumber and issued at
+// stornoIssuedAt.
 func storno(t *testing.T, name string) *bill.Invoice {
+	t.Helper()
+	return stornoAt(t, name, stornoNumber, time.Date(2026, 11, 7, 14, 0, 0, 0, zagreb))
+}
+
+// stornoAt cancels an example with GOBL's Correct: a credit note of the
+// whole invoice, given its number, its issue time at (as a Croatian clock
+// shows it) and its operator at the till, and valid.
+func stornoAt(t *testing.T, name, number string, at time.Time) *bill.Invoice {
 	t.Helper()
 	inv := loadExample(t, name).Extract().(*bill.Invoice)
 	op := fiskal.Operator(inv.Supplier.People)
 	require.NotNil(t, op)
-	require.NoError(t, inv.Correct(bill.Credit, bill.WithIssueDate(cal.MakeDate(2026, 11, 7))))
-	inv.Code = stornoNumber
-	inv.IssueTime = cal.NewTime(14, 0, 0)
+	now := at.In(zagreb)
+	require.NoError(t, inv.Correct(bill.Credit, bill.WithIssueDate(cal.DateOf(now))))
+	inv.Code = cbc.Code(number)
+	inv.IssueTime = cal.NewTime(now.Hour(), now.Minute(), now.Second())
 	inv.Supplier.People = append(inv.Supplier.People, op)
 	require.NoError(t, inv.Calculate())
 	require.NoError(t, rules.Validate(inv))

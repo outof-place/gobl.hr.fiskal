@@ -460,6 +460,13 @@ go test ./racun/ -run 'TestCISTest' -record -count=1 -v
 unset CIS_TEST_PASSWORD
 ```
 
+The storno of each example has its own test on CIS test, `TestCISTestStorno`:
+it sends the storno alone, with a number and an issue time taken from when it
+is sent, and expects a JIR. While no `storno-*` cassette is recorded, a
+normal run skips it. Record them with a demo certificate as above: the
+command above records them too, and `-run TestCISTestStorno` records only
+them.
+
 `-xsd` checks signed requests, the expected invoices and their stornos against
 `FiskalizacijaSchema.xsd` v1.10 with xmllint in Docker. CI runs it.
 
