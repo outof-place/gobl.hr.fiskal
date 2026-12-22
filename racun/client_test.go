@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"strings"
 	"testing"
@@ -426,9 +427,13 @@ func TestSendInvoice(t *testing.T) {
 		assert.NotContains(t, err.Error(), "https://")
 	})
 
-	t.Run("written when the answer times out", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	t.Run("written when the answer never comes", func(t *testing.T) {
+		// The caller gives up once the request is written, after the
+		// client's own trace: a deadline can end on a slow machine before
+		// the request leaves.
+		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { cancel() }})
 		done := make(chan struct{})
 		t.Cleanup(func() { close(done) })
 		c := serverClient(t, func(_ http.ResponseWriter, r *http.Request) {
